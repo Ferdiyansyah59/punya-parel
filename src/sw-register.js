@@ -1,15 +1,31 @@
 if ("serviceWorker" in navigator && "PushManager" in window) {
   window.addEventListener("load", async () => {
     try {
-      // Gunakan path absolut agar scope SW di root
+      // --- PERBAIKAN: UNREGISTER DULU ---
+      const regs = await navigator.serviceWorker.getRegistrations();
+      if (regs.length) {
+        console.warn("Force unregistering all old Service Workers...");
+        // Jalankan semua unregister secara paralel
+        await Promise.all(regs.map((reg) => reg.unregister()));
+        console.warn(
+          "All old SWs unregistered. A page reload might be needed to clear locks."
+        );
+        // Beri waktu browser untuk "melepas" lock
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      // --- AKHIR PERBAIKAN ---
+
+      // Daftarkan SW baru (yang kodenya sudah benar)
       const reg = await navigator.serviceWorker.register("/sw.js");
       console.log("✅ Service Worker registered:", reg);
 
-      // Tunggu SW siap sebelum subscribe
+      // Tunggu SW siap
       await navigator.serviceWorker.ready;
 
+      // Logika Push Notification (tetap sama)
       const sub = await reg.pushManager.getSubscription();
       if (!sub) {
+        // Cek izin dulu
         const permission = await Notification.requestPermission();
         if (permission === "granted") {
           const vapidPublicKey =

@@ -1,10 +1,14 @@
-// src/presenter/appPresenter.js
 import Header from "../views/shared/header.js";
 import HomeView from "../views/homeView.js";
 import LoginView from "../views/loginView.js";
 import RegisterView from "../views/registerView.js";
 import AddStoryView from "../views/addStoryView.js";
 import DetailView from "../views/detailView.js";
+import ArchiveView from "../views/archiveView.js";
+import OfflineView from "../views/offlineView.js"; // Path ini sudah benar
+
+// Hapus import 'setView' dari utilities
+// import { setView } from '../utilities.js';
 
 export default class AppPresenter {
   constructor(container) {
@@ -22,7 +26,6 @@ export default class AppPresenter {
     root.innerHTML = "";
 
     this.header = new Header(this);
-    // header.render returns an Element
     root.appendChild(this.header.render(this));
 
     this.main = document.createElement("main");
@@ -37,12 +40,6 @@ export default class AppPresenter {
     });
   }
 
-  /**
-   * setView: replace current main content with new view element.
-   * - Uses document.startViewTransition (if available) to get native view transitions.
-   * - Ensures we wait for a paint (via requestAnimationFrame) before returning,
-   * so afterRender() can safely query DOM (e.g. init Leaflet maps).
-   */
   async setView(container, newViewEl) {
     const doReplace = () => {
       if (container.firstElementChild) {
@@ -66,14 +63,12 @@ export default class AppPresenter {
       doReplace();
     }
 
-    // ensure browser has painted the new content
     await new Promise((resolve) => requestAnimationFrame(() => resolve()));
   }
 
   async loadAndRenderView(viewInstance) {
     const result = await viewInstance.render();
 
-    // support both: render() returns string OR Node
     let viewEl;
     if (typeof result === "string") {
       const temp = document.createElement("div");
@@ -85,10 +80,10 @@ export default class AppPresenter {
       throw new Error("Unsupported view render return type");
     }
 
-    // swap into DOM and wait for paint
+    // PERBAIKAN: Ini baris yang tadi terpotong.
+    // Pastikan lengkap seperti ini:
     await this.setView(this.main, viewEl);
 
-    // AFTER the view element is appended to DOM and painted, call afterRender
     if (viewInstance.afterRender) {
       await viewInstance.afterRender();
     }
@@ -110,6 +105,12 @@ export default class AppPresenter {
       case "#/add":
         await this.loadAndRenderView(new AddStoryView(this));
         break;
+      case "#/archive":
+        await this.loadAndRenderView(new ArchiveView(this));
+        break;
+      case "#/offline":
+        await this.loadAndRenderView(new OfflineView(this));
+        break;
       default:
         if (path.startsWith("#/detail/")) {
           const id = path.split("/")[2];
@@ -130,7 +131,6 @@ export default class AppPresenter {
     localStorage.setItem("name", name);
 
     this.header.update(this);
-
     location.hash = "#/home";
   }
 

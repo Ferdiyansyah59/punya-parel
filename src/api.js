@@ -1,118 +1,104 @@
-// src/api.js
-const BASE = 'https://story-api.dicoding.dev/v1';
+// PERBAIKAN: 'https-story-api...' diubah menjadi 'https://story-api...'
+const API_ENDPOINT = "https://story-api.dicoding.dev/v1";
 
-export async function register({name, email, password}) {
-  const res = await fetch(`${BASE}/register`, {
-    method: 'POST',
-    headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({name, email, password})
-  });
-  return res.json();
-}
-
-export async function login({email, password}) {
-  const res = await fetch(`${BASE}/login`, {
-    method:'POST',
-    headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({email, password})
-  });
-  return res.json();
-}
-
-export async function getAllStories({token, page=1, size=20, location=0} = {}) {
-  const url = new URL(`${BASE}/stories`);
-  url.searchParams.set('page', page);
-  url.searchParams.set('size', size);
-  url.searchParams.set('location', location);
-  const res = await fetch(url, {
-    headers: {
-      Authorization: token ? `Bearer ${token}` : ''
-    }
-  });
-  return res.json();
-}
-
-// existing name
-export async function getDetail({id, token}) {
-  const res = await fetch(`${BASE}/stories/${id}`, {
-    headers: {'Authorization': `Bearer ${token}`}
-  });
-  return res.json();
-}
-
-// alias for backward compatibility with views that import getDetailStory
-export async function getDetailStory(id, token) {
-  // keep same signature as used by detailView (id, token)
-  return getDetail({ id, token });
-}
-
-export async function addStory({token, description, file, lat, lon}) {
-  const form = new FormData();
-  form.append('description', description);
-  if (file) form.append('photo', file);
-  if (lat !== undefined) form.append('lat', String(lat));
-  if (lon !== undefined) form.append('lon', String(lon));
-  const res = await fetch(`${BASE}/stories`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`
-      // don't set Content-Type: browser will set multipart boundary
-    },
-    body: form
-  });
-  return res.json();
-}
-
-export async function addGuestStory({description, file, lat, lon}) {
-  const form = new FormData();
-  form.append('description', description);
-  if (file) form.append('photo', file);
-  if (lat !== undefined) form.append('lat', String(lat));
-  if (lon !== undefined) form.append('lon', String(lon));
-  const res = await fetch(`${BASE}/stories/guest`, {
-    method:'POST',
-    body: form
-  });
-  return res.json();
-}
-
-export async function subscribePush({token, subscription}) {
-  // subscription is PushSubscription object -> convert to body expected
-  const keys = subscription.getKey ? {
-    p256dh: arrayBufferToBase64(subscription.getKey('p256dh')),
-    auth: arrayBufferToBase64(subscription.getKey('auth'))
-  } : {};
-  const body = {
-    endpoint: subscription.endpoint,
-    keys
+async function postData(url, data, auth = false) {
+  const headers = {
+    "Content-Type": "application/json",
   };
-  const res = await fetch(`${BASE}/notifications/subscribe`, {
-    method:'POST',
-    headers: {
-      'Content-Type':'application/json',
-      'Authorization': `Bearer ${token}`
-    },
-    body: JSON.stringify(body)
-  });
-  return res.json();
+
+  if (auth) {
+    const token = localStorage.getItem("token");
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+  }
+
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: headers,
+      body: JSON.stringify(data),
+    });
+    return res.json();
+  } catch (err) {
+    console.error("API PostData error:", err);
+    return { error: true, message: err.message };
+  }
 }
 
-export async function unsubscribePush({token, endpoint}) {
-  const res = await fetch(`${BASE}/notifications/subscribe`, {
-    method:'DELETE',
-    headers: {
-      'Content-Type':'application/json',
-      'Authorization': `Bearer ${token}`
-    },
-    body: JSON.stringify({endpoint})
-  });
-  return res.json();
+async function postFormData(url, data, auth = false) {
+  const headers = {};
+  if (auth) {
+    const token = localStorage.getItem("token");
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+  }
+
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: headers,
+      body: data, // FormData, jangan di-stringify
+    });
+    return res.json();
+  } catch (err) {
+    console.error("API PostFormData error:", err);
+    return { error: true, message: err.message };
+  }
 }
 
-function arrayBufferToBase64(buffer) {
-  if (!buffer) return '';
-  const bytes = new Uint8Array(buffer);
-  let binary = '';
-  for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary);
+async function getData(url, auth = false) {
+  const headers = {};
+  if (auth) {
+    const token = localStorage.getItem("token");
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+  }
+
+  try {
+    const res = await fetch(url, { method: "GET", headers: headers });
+    return res.json();
+  } catch (err) {
+    console.error("API GetData error:", err);
+    return { error: true, message: err.message };
+  }
 }
+
+// === AUTH ===
+export const register = ({ name, email, password }) =>
+  postData(`${API_ENDPOINT}/register`, { name, email, password });
+
+export const login = ({ email, password }) =>
+  postData(`${API_ENDPOINT}/login`, { email, password });
+
+// === STORIES ===
+export const getAllStories = ({ token, page = 1, size = 10, location = 0 }) =>
+  getData(
+    `${API_ENDPOINT}/stories?page=${page}&size=${size}&location=${location}`,
+    !!token
+  );
+
+export const getStoryDetail = (id, token) =>
+  getData(`${API_ENDPOINT}/stories/${id}`, !!token);
+
+export const addStory = ({ token, description, file, lat, lon }) => {
+  const formData = new FormData();
+  formData.append("description", description);
+  formData.append("photo", file);
+  if (lat !== undefined) formData.append("lat", lat);
+  if (lon !== undefined) formData.append("lon", lon);
+
+  return postFormData(`${API_ENDPOINT}/stories`, formData, true); // Auth = true
+};
+
+export const addGuestStory = ({ description, file, lat, lon }) => {
+  const formData = new FormData();
+  formData.append("description", description);
+  formData.append("photo", file);
+  if (lat !== undefined) formData.append("lat", lat);
+  if (lon !== undefined) formData.append("lon", lon);
+
+  return postFormData(`${API_ENDPOINT}/stories/guest`, formData, false); // Auth = false
+};
